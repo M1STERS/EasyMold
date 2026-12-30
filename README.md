@@ -132,7 +132,7 @@ Requires **Blender 5.2** or newer.
 
 - **From Blender**: *Edit → Preferences → Get Extensions*, search for **EasyMold**, and click *Install*. You can also
   install it from its page on [Blender Extensions](https://extensions.blender.org/add-ons/easymold/).
-- **From a release**: download `easymold-1.0.1.zip` from the
+- **From a release**: download `easymold-1.1.0.zip` from the
   [latest release](https://github.com/M1STERS/EasyMold/releases/latest). In Blender, go to *Edit → Preferences →
   Get Extensions*, open the ⌄ menu (top right), choose *Install from Disk…* and pick the zip.
 
@@ -165,6 +165,8 @@ EasyMold lives in the 3D Viewport sidebar: press **N**, then open the **EasyMold
   fixes the rest.
 - Keep **Key Tolerance** at about 0.2 mm for FDM printers. Tune it to your printer if the parts are too tight or too
   loose.
+- If the parts of a direct mold come loose from the bed while printing, turn off **Bevel**: the block keeps sharp edges
+  and touches the bed with its whole face.
 - Set your **Print Bed** before you generate, so oversized pieces are caught early.
 
 ## Support the project
