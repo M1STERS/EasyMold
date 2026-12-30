@@ -208,9 +208,10 @@ class EasyMoldProperties(bpy.types.PropertyGroup):
         default=10.0, min=1.0, soft_max=50.0,
     )
     outside_bevel: bpy.props.BoolProperty(
-        name="Bevel", 
-        description="Bevel outside the mold or not, doesn't affect anything functional, True gives better looks for outside corners, False improves bed adhesion.",
-        default=False, # Ideally it shouldn't bevel on the bottom(the surface itll be 3d printed on). For now leaving it off should improve some of the problem with adhesion.
+        name="Bevel",
+        description="Round the outside edges of the block. Turn it off for more contact with the print bed, if the "
+                    "parts come loose while printing",
+        default=True,
     )
     core_object: bpy.props.PointerProperty(
         name="Core",

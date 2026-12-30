@@ -2213,6 +2213,10 @@ class MoldBuilder:
             hi.z = self.bmax.z - min(0.01, self.size * 1e-3)
         return lo, hi
 
+    def _block_bevel(self):
+        # The keys sit at margin / 2 from the outside: keep the bevel well below that.
+        return self.props.margin * 0.3 if self.props.outside_bevel else 0.0
+
     def _key_radius(self, auto):
         return self.props.key_radius if self.props.key_radius > 0 else auto
 
@@ -4105,16 +4109,12 @@ class MoldBuilder:
     def build_direct(self, axes):
         p = self.props
         m = p.margin
-        bevel = m * 0.3
         lo, hi = self._block_bounds()
-        
+
         yield 0.1, "Building block"
-        # Rounded edges; the keys sit at m/2 from the outside, so keep the bevel well below that.
-        if p.outside_bevel == False:
-            bevel = 0
-        block = self.add_object(f"{self.name}_Mold", box_mesh("Mold", lo, hi, bevel))
+        block = self.add_object(f"{self.name}_Mold", box_mesh("Mold", lo, hi, bevel=self._block_bevel()))
         if axes and p.clamp_method == 'CLIP':
-            self.add_block_flanges(block, axes, lo, hi)        
+            self.add_block_flanges(block, axes, lo, hi)
         yield 0.25, "Cutting the cavity"
         self.boolean(block, self.target, 'DIFFERENCE')
 
@@ -4529,7 +4529,7 @@ class MoldBuilder:
         # Translucent outline of the outside of the mold, as a reference to place things.
         if p.mold_type == 'DIRECT':
             lo, hi = self._block_bounds()
-            outline_mesh = box_mesh("Outline", lo, hi, bevel=p.margin * 0.3)
+            outline_mesh = box_mesh("Outline", lo, hi, bevel=self._block_bevel())
         elif p.mold_type == 'SILICONE_BOX':
             _inner, outer, _lip = self._box_outlines()
             outline_mesh = prism_mesh("Outline", outer, self._floor() - p.lip_height, self.bmax.z + p.silicone_thickness)
