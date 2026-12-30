@@ -86,6 +86,7 @@ CASES = [
     ("directZ", cup, dict(mold_type='DIRECT', mold_parts='2', split_axis='Z', pour_entry='TOP'), {'OUTLINE', 'SPLIT', 'KEY', 'POUR'}),
     ("curved", egg, dict(mold_type='DIRECT', mold_parts='2', split_axis='Y', curved_parting=True), {'OUTLINE', 'SPLIT', 'KEY', 'POUR'}),
     ("box", cup, dict(mold_type='SILICONE_BOX'), {'OUTLINE'}),
+    ("contour", egg, dict(mold_type='SILICONE_CONTOUR'), {'OUTLINE'}),
     ("shell", egg, dict(mold_type='SILICONE_SHELL', mold_parts='2', split_axis='X'), {'SPLIT', 'KEY'}),
     ("two", egg, dict(mold_type="SILICONE_TWO_PART"), {"OUTLINE", "SPLIT", "KEY", "POUR"}),
     ("two_curved", egg, dict(mold_type='SILICONE_TWO_PART', curved_parting=True), {'OUTLINE', 'SPLIT', 'KEY', 'POUR'}),

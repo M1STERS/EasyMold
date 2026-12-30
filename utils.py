@@ -49,6 +49,9 @@ MATERIALS = {
 }
 
 
+BOX_TYPES = ('SILICONE_BOX', 'SILICONE_CONTOUR')  # walls + base, open on top; they differ in the outline
+
+
 class MoldError(Exception):
     """Error shown to the user as a report instead of a traceback."""
 
@@ -314,6 +317,142 @@ def rounded_hull(points, brim, segments=24):
     outline = [tuple(grown[i]) for i in convex_hull_2d(grown)]
     area = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(outline, outline[1:] + outline[:1]))
     return outline if area > 0 else outline[::-1]
+
+
+class Silhouette:
+    """Outline of a mesh seen from above, at a distance around it (walls that follow the object).
+
+    A grid of distances to the silhouette; ring() follows one distance on it (marching squares). Gaps that would
+    leave printed walls thinner than `thinnest` between two sides of the outline are filled, and so are holes. What
+    is in separate pieces (several objects, loose parts) is joined by filling the space between them, as little as
+    possible: the outline is always a single loop, never closer to the object than asked."""
+
+    def __init__(self, mesh, base, low, high, thinnest, cell):
+        """base: distance the gaps are filled at (the silicone); low, high: distances ring() will be asked for."""
+        self.base = base
+        co = _mesh_triangles(mesh).reshape(-1, 3).astype(float)
+        # Fine enough for the round corners of a thin layer, up to a number of points that stays quick.
+        self.cell = max(min(cell, base * 0.15), float((co.max(axis=0) - co.min(axis=0))[:2].max()) / 250)
+        lo, hi = co[:, :2].min(axis=0), co[:, :2].max(axis=0)
+        co[:, 2] = 0.0
+        flat = BVHTree.FromPolygons(co.tolist(), np.arange(len(co)).reshape(-1, 3).tolist())
+        connected = min(low, base / 2)  # what joins separate pieces is at least this solid
+        fill = thinnest / 2
+        for _ in range(40):
+            margin = max(high, base + fill) + 2 * self.cell
+            self._make_grid(lo - margin, hi + margin)
+            self.values = self._distances(flat)
+            grown = self._loops(base + fill)
+            # Back in from the outline grown by `fill`: the gaps narrower than twice that stay filled.
+            walls, quads = [], []
+            for loop in grown:
+                first, n = len(walls) // 2, len(loop)
+                walls += [(x, y, z) for x, y in loop for z in (-1.0, 1.0)]
+                quads += [(2 * (first + k), 2 * (first + k) + 1, 2 * (first + (k + 1) % n) + 1, 2 * (first + (k + 1) % n))
+                          for k in range(n)]
+            inside = self.values < base + fill
+            away = self._distances(BVHTree.FromPolygons(walls, quads))
+            self.values = base + fill + np.where(inside, -away, away)
+            if len(self._loops(connected)) == 1:
+                return
+            fill *= 1.4
+        raise MoldError("The objects are too far apart for one contour: put them closer")
+
+    def _make_grid(self, lo, hi):
+        self.origin = lo
+        self.shape = tuple(int(n) for n in np.ceil((hi - lo) / self.cell) + 1)
+
+    def _distances(self, bvh):
+        nx, ny = self.shape
+        xs = (self.origin[0] + np.arange(nx) * self.cell).tolist()
+        ys = (self.origin[1] + np.arange(ny) * self.cell).tolist()
+        find = bvh.find_nearest
+        return np.array([find((x, y, 0.0))[3] for x in xs for y in ys]).reshape(nx, ny)
+
+    def at(self, x, y):
+        """Distance at a point (bilinear; outside the grid, the value at its border)."""
+        u = min(max((x - self.origin[0]) / self.cell, 0.0), self.shape[0] - 1.001)
+        v = min(max((y - self.origin[1]) / self.cell, 0.0), self.shape[1] - 1.001)
+        i, j = int(u), int(v)
+        u, v = u - i, v - j
+        d = self.values
+        return float((d[i, j] * (1 - u) + d[i + 1, j] * u) * (1 - v) + (d[i, j + 1] * (1 - u) + d[i + 1, j + 1] * u) * v)
+
+    def ring(self, distance):
+        """Counter-clockwise outline at `distance`."""
+        return max(self._loops(distance), key=_polygon_area)
+
+    def _loops(self, level):
+        """Outer outlines (counter-clockwise, holes and what is in them left out) around the values below level."""
+        d = self.values
+        inside = d < level
+        corners = np.stack([inside[:-1, :-1], inside[1:, :-1], inside[1:, 1:], inside[:-1, 1:]])
+        count = corners.sum(axis=0)
+        steps = ((0, 0), (1, 0), (1, 1), (0, 1))
+        follow = {}  # grid edge the outline comes from: the one it goes to, with the inside on its left
+        for i, j in zip(*(k.tolist() for k in np.nonzero((count > 0) & (count < 4)))):
+            nodes = [(i + a, j + b) for a, b in steps]
+            state = [bool(inside[n]) for n in nodes]
+            for k in range(4):
+                if state[k] and not state[(k + 1) % 4]:
+                    m = next(m for m in (k + 1, k + 2, k + 3) if state[(m + 1) % 4])
+                    follow[(nodes[k], nodes[(k + 1) % 4])] = (nodes[(m + 1) % 4], nodes[m % 4])
+
+        def point(edge):
+            a, b = edge  # a: inside
+            t = (level - d[a]) / (d[b] - d[a])
+            return (float(self.origin[0] + self.cell * (a[0] + (b[0] - a[0]) * t)),
+                    float(self.origin[1] + self.cell * (a[1] + (b[1] - a[1]) * t)))
+
+        loops = []
+        while follow:
+            start, edge = follow.popitem()
+            loop = [point(start)]
+            while edge != start:
+                loop.append(point(edge))
+                edge = follow.pop(edge)
+            loop = _simplify_loop(loop, self.cell * 0.02)
+            if len(loop) >= 3 and _signed_area(loop) > 0:
+                loops.append(loop)
+        return [a for a in loops if not any(a is not b and _in_polygon(a[0], b) for b in loops)]
+
+
+def _signed_area(polygon):
+    return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(polygon, polygon[1:] + polygon[:1])) / 2
+
+
+def _in_polygon(pt, polygon):
+    x, y = pt
+    odd = False
+    for (x0, y0), (x1, y1) in zip(polygon, polygon[1:] + polygon[:1]):
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            odd = not odd
+    return odd
+
+
+def _simplify_loop(loop, tolerance):
+    """A closed outline without the points closer than `tolerance` to the line between the ones kept."""
+    pts = np.array(loop)
+    n = len(pts)
+    if n < 4:
+        return loop
+    far = int(np.argmax(((pts - pts[0]) ** 2).sum(axis=1)))
+    pts = np.vstack([pts, pts[:1]])
+    keep = {0, far}
+    spans = [(0, far), (far, n)]
+    while spans:
+        a, b = spans.pop()
+        if b - a < 2:
+            continue
+        line, rel = pts[b] - pts[a], pts[a + 1:b] - pts[a]
+        length = float(line @ line)
+        t = np.clip(rel @ line / length, 0, 1) if length > 0 else np.zeros(len(rel))
+        off = ((rel - t[:, None] * line) ** 2).sum(axis=1)
+        k = int(np.argmax(off))
+        if off[k] > tolerance ** 2:
+            keep.add(a + 1 + k)
+            spans += [(a, a + 1 + k), (a + 1 + k, b)]
+    return [loop[k] for k in sorted(keep)]
 
 
 def _polygon_area(polygon):
@@ -1107,6 +1246,7 @@ class MoldBuilder:
         self._styled = []  # (object, material kind)
         self._offsets = {}
         self._aborted = False
+        self._silhouette = None  # Contour Box: distances to the outline of the working copy (see silhouette)
         self.reshaped = False  # the working copy no longer matches the original (turned, plug, shrinkage)
         self.blocker_lines = []  # PLAN: edges of the blockers found (segment end points)
         self._plan_state = None  # PLAN: the cached preparation in use (see run_plan)
@@ -1135,6 +1275,7 @@ class MoldBuilder:
             self.parting = self._make_parting()
         builders = {
             'SILICONE_BOX': self.build_silicone_box,
+            'SILICONE_CONTOUR': self.build_silicone_box,
             'SILICONE_SHELL': self.build_silicone_shell,
             'SILICONE_TWO_PART': self.build_two_part,
             'DIRECT': self.build_direct,
@@ -1327,7 +1468,7 @@ class MoldBuilder:
         object, so the row runs along them."""
         p = self.props
         parts = int(p.mold_parts)
-        if p.mold_type in ('SILICONE_BOX', 'SILICONE_TWO_PART') or parts == 1:
+        if p.mold_type in (*BOX_TYPES, 'SILICONE_TWO_PART') or parts == 1:
             return 'X', ['Y'], False
         if parts == 4:
             raise MoldError("Several objects can go in a mold split in 2 parts at most")
@@ -1570,7 +1711,9 @@ class MoldBuilder:
         if self._wants_auto_core() and parts == 1:
             # An open-top block has nothing to hold a core in place.
             raise MoldError("Auto Core needs a mold in 2 or 4 parts")
-        if p.mold_type in ('SILICONE_BOX', 'SILICONE_TWO_PART') or parts == 1:
+        if p.mold_type == 'SILICONE_CONTOUR' and p.key_tolerance >= p.silicone_thickness:
+            raise MoldError("Key tolerance must be smaller than the silicone thickness")
+        if p.mold_type in (*BOX_TYPES, 'SILICONE_TWO_PART') or parts == 1:
             return []
         if p.mold_type == 'SILICONE_SHELL':
             s = p.silicone_thickness
@@ -2224,7 +2367,7 @@ class MoldBuilder:
         """Automatic positions of keys, bolts, pour hole and vents (clips grip the flanges anywhere)."""
         p = self.props
         self.keys, self.bolts, self.pours, self.vents, self.gates = [], [], [], [], []
-        if p.mold_type == 'SILICONE_BOX':
+        if p.mold_type in BOX_TYPES:
             return
         if p.mold_type == 'SILICONE_TWO_PART':
             if p.use_keys:
@@ -3093,6 +3236,15 @@ class MoldBuilder:
             if hit is None:
                 return None
             center = hit + d * offset
+            if self.props.mold_type == 'SILICONE_CONTOUR':
+                # A slanted or hollow stretch of wall is closer than along d: further out, until the hole clears it.
+                wall = self.props.silicone_thickness + self.props.wall_thickness
+                for _ in range(60):
+                    short = wall + offset - self.silhouette().at(center.x, center.y)
+                    if short < 0.01:
+                        break
+                    center += d * short
+                hit = center - d * offset
             if any(abs(center[AXIS_INDEX[ax]] - self.center[AXIS_INDEX[ax]]) < radius + 0.5 for ax in axes):
                 return None
             return hit, d
@@ -3178,7 +3330,7 @@ class MoldBuilder:
         like the flanges on the splits), that a binder clip grips together with the base."""
         p = self.props
         grow = p.wall_thickness + self._clip_flange_width()
-        if p.mold_type in ('SILICONE_BOX', 'SILICONE_TWO_PART'):
+        if p.mold_type in (*BOX_TYPES, 'SILICONE_TWO_PART'):
             return prism_mesh("Flange", self._box_ring(grow), z0, z1)
         flange = self.add_object("EasyMold_FootFlange", self.offset_source(p.silicone_thickness + grow).data.copy(),
                                  temp=True)
@@ -3257,7 +3409,7 @@ class MoldBuilder:
     def band_grooves(self, z_ranges, outline, inner, depth):
         """Cutters for rubber band grooves running up the sides of a box, over the top rim and under the base.
 
-        outline: the box's outer outline; inner: the same outline `depth` smaller; z_ranges: (bottom, top) of
+        outline: around the box's outer outline; inner: the outer outline `depth` smaller; z_ranges: (bottom, top) of
         the whole assembly. Two loops cross at the center (one along X, one along Y).
         """
         p = self.props
@@ -3372,7 +3524,9 @@ class MoldBuilder:
             self.finish_upper_fasteners(walls, plan)
         if p.clamp_method == 'BAND':
             depth = min(1.5, p.wall_thickness * 0.4)
-            for cutter in self.band_grooves((base_bottom, top), outer, self._box_ring(p.wall_thickness - depth), depth):
+            # The cutters start outside the walls: on the very same surface they would leave slivers.
+            around = self._box_ring(p.wall_thickness + 1)
+            for cutter in self.band_grooves((base_bottom, top), around, self._box_ring(p.wall_thickness - depth), depth):
                 self.boolean(walls, cutter, 'DIFFERENCE')
                 self.boolean(base, cutter, 'DIFFERENCE')
                 self.remove(cutter)
@@ -3395,11 +3549,29 @@ class MoldBuilder:
     def _box_ring(self, distance):
         """Outline of the box at `distance` outside the silicone (0 = inner face of the walls)."""
         s = self.props.silicone_thickness
+        if self.props.mold_type == 'SILICONE_CONTOUR':
+            return self.silhouette().ring(s + distance)
         in_lo = Vector((self.bmin.x - s, self.bmin.y - s))
         in_hi = Vector((self.bmax.x + s, self.bmax.y + s))
         radius = min(s, 0.25 * min(in_hi - in_lo))
         grow = Vector((distance, distance))
         return rounded_rect(in_lo - grow, in_hi + grow, radius + distance)
+
+    def silhouette(self):
+        """Distances to the working copy seen from above, for the walls of a Contour Box."""
+        if self._silhouette is None:
+            p = self.props
+            s, w = p.silicone_thickness, p.wall_thickness
+            bolt = self._bolt()
+            # As far as the clip flange and the screw tabs reach.
+            high = s + w + max(self._clip_flange_width(), bolt['offset'] + bolt['tab_r'])
+            key = (s, w, p.key_tolerance, high, p.voxel_size)
+            kept = self._plan_state.setdefault('silhouettes', {}) if self._plan_state is not None else {}
+            if key not in kept:
+                kept.clear()
+                kept[key] = Silhouette(self.target.data, s, s - p.key_tolerance, high, w, p.voxel_size)
+            self._silhouette = kept[key]
+        return self._silhouette
 
     # --- 2-part silicone mold --------------------------------------------
 
@@ -4388,7 +4560,7 @@ class MoldBuilder:
             lo, hi = self._block_bounds()
             add('OUTLINE', _box_lines(lo, hi))
             boxes = self._plan_pieces(lo, hi, axes)
-        elif p.mold_type == 'SILICONE_BOX':
+        elif p.mold_type in BOX_TYPES:
             inner, outer, _lip = self._box_outlines()
             lip_bottom = self._floor() - p.lip_height
             top = self.bmax.z + s
@@ -4530,7 +4702,7 @@ class MoldBuilder:
         if p.mold_type == 'DIRECT':
             lo, hi = self._block_bounds()
             outline_mesh = box_mesh("Outline", lo, hi, bevel=self._block_bevel())
-        elif p.mold_type == 'SILICONE_BOX':
+        elif p.mold_type in BOX_TYPES:
             _inner, outer, _lip = self._box_outlines()
             outline_mesh = prism_mesh("Outline", outer, self._floor() - p.lip_height, self.bmax.z + p.silicone_thickness)
         elif p.mold_type == 'SILICONE_TWO_PART':

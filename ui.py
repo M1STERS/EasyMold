@@ -13,7 +13,7 @@ class EASYMOLD_MT_presets(bpy.types.Menu):
 
 
 def _flags(props):
-    is_box = props.mold_type == 'SILICONE_BOX'
+    is_box = props.mold_type in utils.BOX_TYPES
     two = props.mold_type == 'SILICONE_TWO_PART'
     return {
         'direct': props.mold_type == 'DIRECT',
@@ -272,7 +272,7 @@ class VIEW3D_PT_easymold_parts(_SubPanel, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        return super().poll(context) and context.scene.easymold_props.mold_type not in ('SILICONE_BOX',
+        return super().poll(context) and context.scene.easymold_props.mold_type not in (*utils.BOX_TYPES,
                                                                                          'SILICONE_TWO_PART')
 
     def draw(self, context):

@@ -61,6 +61,13 @@ EasyMold makes two kinds of molds:
 A printable box and base. The master stands on the base (it can be printed with it) and the walls fit over a lip.
 The Material panel tells you how much silicone to mix.
 
+### Silicone mold: Contour Box
+
+![Contour box mold: straight walls that follow the outline of a star, and the base with the master](docs/images/contour_box.jpg)
+
+An open box like the one above, but its straight walls follow the outline of the master seen from above. It uses less
+silicone for stars, letters and other shapes that leave a box half empty, and it is just as easy to print.
+
 ### Silicone mold: Shell
 
 ![Shell mold in four parts with silicone anchors](docs/images/silicone_shell.jpg)
@@ -146,6 +153,7 @@ EasyMold lives in the 3D Viewport sidebar: press **N**, then open the **EasyMold
 |---|---|---|
 | Direct Mold (Cast Part) | Casting the object itself in silicone (socks, gaskets, grips) | 1, 2 or 4 block parts, plus an optional core |
 | Silicone Mold: Box | A block silicone mold around a master with a flat base (candles, soaps) | Walls and base |
+| Silicone Mold: Contour Box | The same, with walls that follow the outline of the master to save silicone (stars, letters) | Walls and base |
 | Silicone Mold: Shell | A thin silicone mold that saves silicone on big masters | 1, 2 or 4 shell parts and a base |
 | Silicone Mold: 2-Part | Masters with no flat side (figures, balls) | Frame, parting board, and the master with its sprue |
 

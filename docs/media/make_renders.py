@@ -8,7 +8,7 @@
 
     blender -b --factory-startup --python docs/media/make_renders.py -- logo
 
-`synthetic` builds its own objects (box, shell, two-part, tray, curved parting, pour channel and vents, bed split);
+`synthetic` builds its own objects (box, contour box, shell, two-part, tray, curved parting, pour channel and vents, bed split);
 `scene` makes hero.jpg, featured.jpg and direct_core.jpg from an object of an open .blend file (a direct mold in
 2 parts along X with a core, as set up in that file): the file is not part of the repository.
 """
@@ -223,6 +223,23 @@ def wanted(*names):
 
 # --- shots --------------------------------------------------------------------------
 
+def star(name="Star", r=30, inner=15, h=14):
+    """A thick star with rounded edges (a soap or candle)."""
+    points = [((r if k % 2 == 0 else inner) * math.cos(math.pi * (k / 5 + 0.5)),
+               (r if k % 2 == 0 else inner) * math.sin(math.pi * (k / 5 + 0.5))) for k in range(10)]
+    mesh = utils.prism_mesh(name, points, 0, h)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.bevel(bm, geom=[e for e in bm.edges if min(v.co.z for v in e.verts) > h - 0.01
+                              or abs(e.verts[0].co.z - e.verts[1].co.z) > 1],
+                    offset=2.5, segments=5, profile=0.5, affect='EDGES')
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
 def place(obj, angle, target):
     """Turn an object about Z and move it so its box center lands on `target` (render only, nothing is saved)."""
     obj.rotation_euler.z = math.radians(angle)
@@ -266,6 +283,15 @@ def synthetic():
         shown(pieces)
         frame(pieces)
         render("silicone_box")
+
+    if wanted("contour_box"):
+        fresh(mold_type='SILICONE_CONTOUR', explode=True)
+        obj = star()
+        result = generate(obj)
+        pieces = printed(result)
+        shown(pieces)
+        frame(pieces, direction=(1.0, -1.2, 1.1))
+        render("contour_box")
 
     if wanted("silicone_shell"):
         fresh(mold_type='SILICONE_SHELL', mold_parts='4', explode=True, silicone_anchors=True)

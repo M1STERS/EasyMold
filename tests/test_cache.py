@@ -102,6 +102,7 @@ CASES = [
     ("shell", egg, dict(mold_type='SILICONE_SHELL', mold_parts='2', split_axis='X'), ("key_radius", 4.0)),
     ("shell4 screws", egg, dict(mold_type='SILICONE_SHELL', mold_parts='4', clamp_method='SCREW'), ("bolt_diameter", 4.0)),
     ("box", ring, dict(mold_type='SILICONE_BOX', fill_holes=True, flat_base=False), ("lip_height", 3.0)),
+    ("contour", ring, dict(mold_type='SILICONE_CONTOUR', flat_base=False, fill_holes=False), ("wall_thickness", 4.0)),
     ("two", egg, dict(mold_type='SILICONE_TWO_PART'), ("sprue_radius", 2.0)),
     ("direct core", cup, dict(mold_type='DIRECT', mold_parts='2', split_axis='X', auto_core=True), ("margin", 12.0)),
     ("direct curved", egg, dict(mold_type='DIRECT', mold_parts='2', split_axis='Y', curved_parting=True),

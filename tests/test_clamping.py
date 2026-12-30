@@ -61,6 +61,9 @@ def run(label, make, shot=None, **settings):
 for method in ('SCREW', 'CLIP', 'BAND', 'NONE'):
     run(f"box_{method}", candle, ((75, -95, 70), (0, 0, 25)) if method != 'NONE' else None,
         mold_type='SILICONE_BOX', clamp_method=method, explode=False)
+for method in ('SCREW', 'CLIP', 'BAND', 'NONE'):
+    run(f"contour_{method}", make_pumpkin, ((120, -150, 110), (0, 0, 20)) if method != 'NONE' else None,
+        mold_type='SILICONE_CONTOUR', clamp_method=method, explode=False)
 for method in ('SCREW', 'CLIP', 'BAND'):
     run(f"shell2_{method}", candle, ((80, -100, 60), (0, 0, 20)) if method == 'CLIP' else None,
         mold_type='SILICONE_SHELL', mold_parts='2', split_axis='X', clamp_method=method)

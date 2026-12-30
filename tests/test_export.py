@@ -107,6 +107,7 @@ run("shell2", candle, mold_type='SILICONE_SHELL', mold_parts='2', split_axis='X'
 run("shell2_clip", candle, mold_type='SILICONE_SHELL', mold_parts='2', split_axis='X', clamp_method='CLIP')
 run("pumpkin4", make_pumpkin, mold_type='SILICONE_SHELL', mold_parts='4')
 run("box", candle, mold_type='SILICONE_BOX')
+run("contour", candle, mold_type='SILICONE_CONTOUR')
 run("direct1", candle, mold_type='DIRECT', mold_parts='1')
 run("direct2", candle, mold_type='DIRECT', mold_parts='2', split_axis='X')
 run("direct2Z", candle, mold_type='DIRECT', mold_parts='2', split_axis='Z')

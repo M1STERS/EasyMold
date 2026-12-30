@@ -44,11 +44,12 @@ run test_clamps.py clamps_out.txt &
 run test_clamping.py clamping_out.txt &
 run test_review_fixes.py review_out.txt &
 run test_bevel.py bevel_out.txt &
+run test_contour.py contour_out.txt &
 wait
 rm -rf "$USER_SCRIPTS" "$EMPTY_SCRIPTS"
 
 cd out
-for f in markers tips shading cutface cache layout_edit preview parting gate core export bed medium two tray register review bevel; do
+for f in markers tips shading cutface cache layout_edit preview parting gate core export bed medium two tray register review bevel contour; do
     echo "${f}_out.txt: $(grep -h FAILURES "${f}_out.txt" 2>/dev/null || echo 'NO RESULT')"
 done
 for f in new layout feat clamps clamping; do

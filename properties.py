@@ -15,16 +15,20 @@ class EasyMoldProperties(bpy.types.PropertyGroup):
     mold_type: bpy.props.EnumProperty(
         name="Mold Type",
         description="Select the type of mold to generate",
+        # The numbers are what .blend files store: never change them, a new type takes the next one.
         items=[
             ('SILICONE_BOX', "Silicone Mold: Box",
-             "Printable box + base to pour a block silicone mold around the master (e.g. a candle)"),
+             "Printable box + base to pour a block silicone mold around the master (e.g. a candle)", 0),
+            ('SILICONE_CONTOUR', "Silicone Mold: Contour Box",
+             "Like the box, open on top, but its straight walls follow the outline of the master seen from above: "
+             "less silicone", 4),
             ('SILICONE_SHELL', "Silicone Mold: Shell",
-             "Printable shell that follows the master's shape to pour a thin silicone mold and save silicone"),
+             "Printable shell that follows the master's shape to pour a thin silicone mold and save silicone", 1),
             ('SILICONE_TWO_PART', "Silicone Mold: 2-Part",
              "Printable frame + parting board to pour a silicone mold in two halves, for masters with no flat "
-             "side (figures, balls): pour one half, flip, remove the board, pour the other"),
+             "side (figures, balls): pour one half, flip, remove the board, pour the other", 2),
             ('DIRECT', "Direct Mold (Cast Part)",
-             "Printable block mold to cast the object itself in silicone (e.g. a hot end sock)"),
+             "Printable block mold to cast the object itself in silicone (e.g. a hot end sock)", 3),
         ],
         default='SILICONE_BOX',
     )
